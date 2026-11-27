@@ -13,6 +13,7 @@
       --accent: #00e5ff;
       --accent-hover: #33ecff;
       --danger: #ff4d6d;
+      --success: #2ee59d;
       --text: #e6eef8;
       --muted: #8fa3bf;
     }
@@ -76,7 +77,7 @@
       border: 1px solid var(--border);
       padding: 14px;
       border-radius: 12px;
-      margin-bottom: 20px;
+      margin-bottom: 14px;
     }
     .controls input[type="text"], .controls select {
       background: #0d131d;
@@ -102,12 +103,31 @@
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
     .btn-secondary { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
     .btn-danger { background: rgba(255, 77, 109, 0.15); color: var(--danger); border: 1px solid var(--danger); }
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      min-height: 28px;
+    }
     .status {
-      margin-bottom: 14px;
       color: var(--accent);
       font-size: 0.95rem;
-      min-height: 20px;
     }
+    .download-link {
+      display: none;
+      background: rgba(46, 229, 157, 0.16);
+      border: 1px solid var(--success);
+      color: var(--success);
+      padding: 7px 14px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .download-link.visible { display: inline-block; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -179,31 +199,36 @@
       <div class="counter" id="counter">0 / 70 Images</div>
     </header>
 
-    <div class="dropzone" id="dropzone">
-      <p><strong>Click to select images</strong> or drag & drop them here</p>
-      <p class="sub">Supports PNG, JPG, WEBP — Up to 70 images per PDF (1 crisp page per image)</p>
+    <div class="dropzone" id="dropzone" role="button" tabindex="0">
+      <p><strong>Click to select images</strong> or drag &amp; drop them here</p>
+      <p class="sub">Supports PNG, JPG, WEBP — Up to 70 images per PDF (1 page per image)</p>
       <input type="file" id="fileInput" accept="image/*" multiple hidden />
     </div>
 
     <div class="controls">
       <input type="text" id="pdfName" value="pacific_rim_reference" placeholder="PDF filename..." />
-      <select id="qualitySelect" title="Image compression quality">
-        <option value="0.92" selected>High Quality (Sharp UI Text)</option>
-        <option value="0.80">Balanced Size</option>
-        <option value="0.65">Compact File Size</option>
+      <select id="qualitySelect" title="Image quality &amp; max resolution">
+        <option value="0.85|1920" selected>Sharp HD (Max 1920px, Recommended)</option>
+        <option value="0.75|1600">Balanced (Max 1600px, Faster for 70 imgs)</option>
+        <option value="0.65|1280">Compact (Max 1280px, Smallest PDF)</option>
       </select>
-      <button class="btn-secondary" id="sortBtn" disabled>Sort A→Z</button>
-      <button class="btn-danger" id="clearBtn" disabled>Clear All</button>
-      <button class="btn-primary" id="buildBtn" disabled>Generate PDF</button>
+      <button type="button" class="btn-secondary" id="sortBtn" disabled>Sort A→Z</button>
+      <button type="button" class="btn-danger" id="clearBtn" disabled>Clear All</button>
+      <button type="button" class="btn-primary" id="buildBtn" disabled>Generate PDF</button>
     </div>
 
-    <div class="status" id="status"></div>
+    <div class="status-bar">
+      <div class="status" id="status"></div>
+      <a id="manualDownload" class="download-link" href="#" download="pacific_rim_reference.pdf">⬇ Click here if download didn't start</a>
+    </div>
+
     <div class="grid" id="grid"></div>
   </div>
 
   <script>
     const MAX_IMAGES = 70;
-    let items = []; // { id, file, url, name, caption }
+    let items = [];
+    let lastPdfBlobUrl = null;
 
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
@@ -215,8 +240,23 @@
     const sortBtn = document.getElementById('sortBtn');
     const pdfNameInput = document.getElementById('pdfName');
     const qualitySelect = document.getElementById('qualitySelect');
+    const manualDownload = document.getElementById('manualDownload');
+
+    function revokeLastPdfUrl() {
+      if (lastPdfBlobUrl) {
+        URL.revokeObjectURL(lastPdfBlobUrl);
+        lastPdfBlobUrl = null;
+      }
+      manualDownload.classList.remove('visible');
+    }
 
     dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
     dropzone.addEventListener('dragover', (e) => {
       e.preventDefault();
       dropzone.classList.add('dragover');
@@ -243,11 +283,9 @@
       }
 
       const accepted = incoming.slice(0, available);
-      if (incoming.length > available) {
-        statusEl.textContent = `Added ${accepted.length} images (${incoming.length - available} skipped to stay at ${MAX_IMAGES} max).`;
-      } else {
-        statusEl.textContent = `Loaded ${accepted.length} image(s).`;
-      }
+      statusEl.textContent = incoming.length > available
+        ? `Added ${accepted.length} images (${incoming.length - available} skipped to stay at ${MAX_IMAGES} max).`
+        : `Loaded ${accepted.length} image(s).`;
 
       for (const file of accepted) {
         items.push({
@@ -259,6 +297,14 @@
         });
       }
       render();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function render() {
@@ -275,14 +321,14 @@
         card.innerHTML = `
           <div class="card-top">
             <span class="badge">Page ${index + 1}</span>
-            <span title="${item.name}">${item.name.slice(0, 18)}${item.name.length > 18 ? '…' : ''}</span>
+            <span title="${escapeHtml(item.name)}">${escapeHtml(item.name.slice(0, 18))}${item.name.length > 18 ? '…' : ''}</span>
           </div>
           <div class="thumb-wrap"><img src="${item.url}" alt="preview" /></div>
-          <input type="text" placeholder="Optional label (e.g. Conn-Pod)" value="${item.caption.replace(/"/g, '&quot;')}" />
+          <input type="text" placeholder="Optional label (e.g. Conn-Pod)" value="${escapeHtml(item.caption)}" />
           <div class="card-actions">
-            <button class="btn-secondary" data-act="left" ${index === 0 ? 'disabled' : ''}>◀</button>
-            <button class="btn-secondary" data-act="right" ${index === items.length - 1 ? 'disabled' : ''}>▶</button>
-            <button class="btn-danger" data-act="del">✕</button>
+            <button type="button" class="btn-secondary" data-act="left" ${index === 0 ? 'disabled' : ''}>◀</button>
+            <button type="button" class="btn-secondary" data-act="right" ${index === items.length - 1 ? 'disabled' : ''}>▶</button>
+            <button type="button" class="btn-danger" data-act="del">✕</button>
           </div>
         `;
 
@@ -291,7 +337,8 @@
         });
 
         card.querySelectorAll('button').forEach(btn => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
             const act = btn.dataset.act;
             if (act === 'left' && index > 0) {
               [items[index - 1], items[index]] = [items[index], items[index - 1]];
@@ -309,13 +356,16 @@
       });
     }
 
-    sortBtn.addEventListener('click', () => {
+    sortBtn.addEventListener('click', (e) => {
+      e.preventDefault();
       items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       render();
       statusEl.textContent = 'Sorted images alphabetically/numerically by filename.';
     });
 
-    clearBtn.addEventListener('click', () => {
+    clearBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      revokeLastPdfUrl();
       items.forEach(i => URL.revokeObjectURL(i.url));
       items = [];
       render();
@@ -326,39 +376,62 @@
       return new Promise((resolve, reject) => {
         const img = new Image();
         img.onload = () => resolve(img);
-        img.onerror = reject;
+        img.onerror = () => reject(new Error('Failed to decode image'));
         img.src = url;
       });
     }
 
-    buildBtn.addEventListener('click', async () => {
+    function fitDimensions(srcW, srcH, maxDim) {
+      const largest = Math.max(srcW, srcH);
+      if (largest <= maxDim) return { w: srcW, h: srcH };
+      const scale = maxDim / largest;
+      return {
+        w: Math.max(1, Math.round(srcW * scale)),
+        h: Math.max(1, Math.round(srcH * scale))
+      };
+    }
+
+    buildBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
       if (!items.length) return;
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        statusEl.textContent = 'jsPDF failed to load (check internet connection for CDN).';
+        return;
+      }
+
       buildBtn.disabled = true;
-      const quality = parseFloat(qualitySelect.value);
+      clearBtn.disabled = true;
+      sortBtn.disabled = true;
+      revokeLastPdfUrl();
+
+      const [qStr, maxDimStr] = qualitySelect.value.split('|');
+      const quality = parseFloat(qStr) || 0.85;
+      const maxDim = parseInt(maxDimStr, 10) || 1920;
       const { jsPDF } = window.jspdf;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
       let doc = null;
 
       try {
         for (let i = 0; i < items.length; i++) {
-          statusEl.textContent = `Encoding page ${i + 1} of ${items.length}...`;
-          await new Promise(r => setTimeout(r, 10));
+          statusEl.textContent = `Processing page ${i + 1} of ${items.length}...`;
+          await new Promise(r => setTimeout(r, 15));
 
           const img = await loadImageElement(items[i].url);
-          const w = img.naturalWidth;
-          const h = img.naturalHeight;
+          const { w, h } = fitDimensions(img.naturalWidth, img.naturalHeight, maxDim);
           const orientation = w >= h ? 'l' : 'p';
-          const captionHeight = items[i].caption.trim() ? 48 : 0;
+          const captionText = items[i].caption.trim();
+          const captionHeight = captionText ? 48 : 0;
 
           if (i === 0) {
-            doc = new jsPDF({ orientation, unit: 'px', format: [w, h + captionHeight], compress: true });
+            doc = new jsPDF({ orientation, unit: 'px', format: [w, h + captionHeight] });
           } else {
             doc.addPage([w, h + captionHeight], orientation);
           }
 
-          const canvas = document.createElement('canvas');
           canvas.width = w;
           canvas.height = h;
-          const ctx = canvas.getContext('2d');
           ctx.fillStyle = '#000000';
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
@@ -370,19 +443,39 @@
             doc.setFillColor(15, 22, 34);
             doc.rect(0, h, w, captionHeight, 'F');
             doc.setTextColor(0, 229, 255);
-            doc.setFontSize(Math.max(16, Math.round(w * 0.018)));
-            doc.text(`Page ${i + 1}: ${items[i].caption.trim()}`, 18, h + captionHeight * 0.65);
+            doc.setFontSize(Math.max(15, Math.round(w * 0.016)));
+            doc.text(`Page ${i + 1}: ${captionText}`, 18, h + captionHeight * 0.65);
           }
         }
 
-        const rawName = (pdfNameInput.value || 'images_bundle').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-        doc.save(`${rawName || 'images_bundle'}.pdf`);
-        statusEl.textContent = `Done! Saved ${items.length}-page PDF.`;
+        const rawName = (pdfNameInput.value || 'pacific_rim_reference').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+        const fileName = `${rawName || 'pacific_rim_reference'}.pdf`;
+
+        // Create an explicit Blob URL so download works reliably even if auto-save is blocked
+        const blob = doc.output('blob');
+        lastPdfBlobUrl = URL.createObjectURL(blob);
+        manualDownload.href = lastPdfBlobUrl;
+        manualDownload.download = fileName;
+        manualDownload.classList.add('visible');
+
+        const trigger = document.createElement('a');
+        trigger.href = lastPdfBlobUrl;
+        trigger.download = fileName;
+        trigger.rel = 'noopener';
+        document.body.appendChild(trigger);
+        trigger.click();
+        document.body.removeChild(trigger);
+
+        statusEl.textContent = `Done! Built ${items.length}-page PDF (${fileName}).`;
       } catch (err) {
         console.error(err);
         statusEl.textContent = `Error building PDF: ${err.message}`;
       } finally {
-        buildBtn.disabled = false;
+        canvas.width = 1;
+        canvas.height = 1;
+        buildBtn.disabled = items.length === 0;
+        clearBtn.disabled = items.length === 0;
+        sortBtn.disabled = items.length < 2;
       }
     });
   </script>
