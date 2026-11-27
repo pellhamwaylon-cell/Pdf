@@ -3,15 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Batch Image to PDF Converter (Up to 70 Images)</title>
+  <title>PDF & ZIP Image Extractor / PDF Builder</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <style>
     :root {
       --bg: #0b0f17;
       --panel: #131a26;
+      --panel-2: #0d131d;
       --border: #25334a;
       --accent: #00e5ff;
-      --accent-hover: #33ecff;
+      --accent-hover: #38ecff;
       --danger: #ff4d6d;
       --success: #2ee59d;
       --text: #e6eef8;
@@ -23,12 +26,11 @@
       padding: 24px;
       background: var(--bg);
       color: var(--text);
-      display: flex;
-      justify-content: center;
+      min-height: 100vh;
     }
     .container {
-      width: 100%;
-      max-width: 1100px;
+      max-width: 1180px;
+      margin: 0 auto;
     }
     header {
       display: flex;
@@ -40,7 +42,7 @@
     }
     h1 {
       margin: 0;
-      font-size: 1.4rem;
+      font-size: 1.45rem;
       letter-spacing: 0.5px;
       color: var(--accent);
     }
@@ -49,21 +51,21 @@
       border: 1px solid var(--border);
       padding: 8px 14px;
       border-radius: 8px;
-      font-weight: 600;
+      font-weight: 700;
       font-size: 0.95rem;
     }
     .dropzone {
       border: 2px dashed var(--accent);
       background: rgba(0, 229, 255, 0.04);
       border-radius: 14px;
-      padding: 36px 20px;
+      padding: 34px 20px;
       text-align: center;
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .dropzone.dragover {
-      background: rgba(0, 229, 255, 0.14);
+      background: rgba(0, 229, 255, 0.15);
       border-color: #ffffff;
     }
     .dropzone p { margin: 6px 0; }
@@ -71,7 +73,7 @@
     .controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
       background: var(--panel);
       border: 1px solid var(--border);
@@ -80,20 +82,20 @@
       margin-bottom: 14px;
     }
     .controls input[type="text"], .controls select {
-      background: #0d131d;
+      background: var(--panel-2);
       border: 1px solid var(--border);
       color: var(--text);
       padding: 10px 12px;
       border-radius: 8px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
     }
-    .controls input[type="text"] { flex: 1; min-width: 200px; }
+    .controls input[type="text"] { flex: 1; min-width: 190px; }
     button {
       border: none;
       border-radius: 8px;
-      padding: 10px 16px;
+      padding: 10px 15px;
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       cursor: pointer;
       transition: opacity 0.15s, transform 0.05s;
     }
@@ -101,36 +103,47 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #041019; }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
-    .btn-secondary { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .btn-success { background: var(--success); color: #051610; }
+    .btn-secondary { background: #1c2738; color: var(--text); border: 1px solid var(--border); }
     .btn-danger { background: rgba(255, 77, 109, 0.15); color: var(--danger); border: 1px solid var(--danger); }
     .status-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 16px;
-      min-height: 28px;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      min-height: 44px;
     }
     .status {
       color: var(--accent);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
+      font-weight: 500;
     }
-    .download-link {
+    .fallback-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .dl-pill {
       display: none;
-      background: rgba(46, 229, 157, 0.16);
+      background: rgba(46, 229, 157, 0.14);
       border: 1px solid var(--success);
       color: var(--success);
-      padding: 7px 14px;
-      border-radius: 8px;
+      padding: 6px 12px;
+      border-radius: 7px;
       text-decoration: none;
       font-weight: 700;
-      font-size: 0.9rem;
+      font-size: 0.85rem;
     }
-    .download-link.visible { display: inline-block; }
+    .dl-pill.visible { display: inline-block; }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
       gap: 14px;
     }
     .card {
@@ -146,21 +159,28 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 0.8rem;
+      gap: 6px;
+      font-size: 0.78rem;
       color: var(--muted);
     }
     .badge {
-      background: #0d131d;
+      background: var(--panel-2);
       border: 1px solid var(--border);
       color: var(--accent);
       padding: 2px 7px;
       border-radius: 6px;
       font-weight: 700;
+      white-space: nowrap;
+    }
+    .fname {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .thumb-wrap {
       width: 100%;
-      height: 140px;
-      background: #080b11;
+      height: 145px;
+      background: #070a10;
       border-radius: 6px;
       overflow: hidden;
       display: flex;
@@ -174,7 +194,7 @@
     }
     .card input {
       width: 100%;
-      background: #0d131d;
+      background: var(--panel-2);
       border: 1px solid var(--border);
       color: var(--text);
       padding: 6px 8px;
@@ -187,67 +207,120 @@
     }
     .card-actions button {
       flex: 1;
-      padding: 5px;
+      padding: 6px;
       font-size: 0.8rem;
+    }
+    .hint {
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.5;
     }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <h1>IMAGES → PDF BUILDER</h1>
+      <h1>PDF &amp; ZIP IMAGE EXTRACTOR / PDF BUILDER</h1>
       <div class="counter" id="counter">0 / 70 Images</div>
     </header>
 
     <div class="dropzone" id="dropzone" role="button" tabindex="0">
-      <p><strong>Click to select images</strong> or drag &amp; drop them here</p>
-      <p class="sub">Supports PNG, JPG, WEBP — Up to 70 images per PDF (1 page per image)</p>
-      <input type="file" id="fileInput" accept="image/*" multiple hidden />
+      <p><strong>Click to select files</strong> or drag &amp; drop them here</p>
+      <p class="sub">Supports <strong>.PDF</strong>, <strong>.ZIP</strong>, and image files (PNG, JPG, WEBP) — Up to 70 images</p>
+      <input type="file" id="fileInput" accept=".pdf,.zip,application/pdf,application/zip,image/*" multiple hidden />
     </div>
 
     <div class="controls">
-      <input type="text" id="pdfName" value="pacific_rim_reference" placeholder="PDF filename..." />
-      <select id="qualitySelect" title="Image quality &amp; max resolution">
-        <option value="0.85|1920" selected>Sharp HD (Max 1920px, Recommended)</option>
-        <option value="0.75|1600">Balanced (Max 1600px, Faster for 70 imgs)</option>
-        <option value="0.65|1280">Compact (Max 1280px, Smallest PDF)</option>
+      <input type="text" id="baseName" value="extracted_images" placeholder="Output file base name..." />
+      <select id="qualitySelect" title="Image quality &amp; max dimension">
+        <option value="0.88|2048" selected>Crisp High-Res (Max 2048px)</option>
+        <option value="0.78|1600">Balanced (Max 1600px)</option>
+        <option value="0.65|1280">Compact (Max 1280px)</option>
       </select>
       <button type="button" class="btn-secondary" id="sortBtn" disabled>Sort A→Z</button>
       <button type="button" class="btn-danger" id="clearBtn" disabled>Clear All</button>
-      <button type="button" class="btn-primary" id="buildBtn" disabled>Generate PDF</button>
+      <button type="button" class="btn-success" id="extractZipBtn" disabled>Auto-Download ZIP (Take Images Out)</button>
+      <button type="button" class="btn-primary" id="buildPdfBtn" disabled>Auto-Download PDF</button>
     </div>
 
     <div class="status-bar">
-      <div class="status" id="status"></div>
-      <a id="manualDownload" class="download-link" href="#" download="pacific_rim_reference.pdf">⬇ Click here if download didn't start</a>
+      <div class="status" id="status">Ready. Drop a PDF, ZIP, or images to begin.</div>
+      <div class="fallback-links">
+        <a id="fallbackZip" class="dl-pill" href="#" download="extracted_images.zip">⬇ Manual ZIP Download</a>
+        <a id="fallbackPdf" class="dl-pill" href="#" download="extracted_images.pdf">⬇ Manual PDF Download</a>
+      </div>
     </div>
 
     <div class="grid" id="grid"></div>
+
+    <div class="hint">
+      <strong>PC Tip:</strong> If you open this file directly as <code>file:///...</code> in Chrome/Edge and PDF.js blocks its external worker script, the tool automatically falls back to main-thread PDF rendering so it still works on PC without needing a local web server.
+    </div>
   </div>
 
   <script>
     const MAX_IMAGES = 70;
-    let items = [];
-    let lastPdfBlobUrl = null;
+    let items = []; // { id, name, sourceTag, url, dataUrl, width, height, caption }
+    let lastZipUrl = null;
+    let lastPdfUrl = null;
+
+    if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
 
     const dropzone = document.getElementById('dropzone');
     const fileInput = document.getElementById('fileInput');
     const grid = document.getElementById('grid');
     const counter = document.getElementById('counter');
     const statusEl = document.getElementById('status');
-    const buildBtn = document.getElementById('buildBtn');
+    const extractZipBtn = document.getElementById('extractZipBtn');
+    const buildPdfBtn = document.getElementById('buildPdfBtn');
     const clearBtn = document.getElementById('clearBtn');
     const sortBtn = document.getElementById('sortBtn');
-    const pdfNameInput = document.getElementById('pdfName');
+    const baseNameInput = document.getElementById('baseName');
     const qualitySelect = document.getElementById('qualitySelect');
-    const manualDownload = document.getElementById('manualDownload');
+    const fallbackZip = document.getElementById('fallbackZip');
+    const fallbackPdf = document.getElementById('fallbackPdf');
 
-    function revokeLastPdfUrl() {
-      if (lastPdfBlobUrl) {
-        URL.revokeObjectURL(lastPdfBlobUrl);
-        lastPdfBlobUrl = null;
-      }
-      manualDownload.classList.remove('visible');
+    function revokeOutputs() {
+      if (lastZipUrl) { URL.revokeObjectURL(lastZipUrl); lastZipUrl = null; }
+      if (lastPdfUrl) { URL.revokeObjectURL(lastPdfUrl); lastPdfUrl = null; }
+      fallbackZip.classList.remove('visible');
+      fallbackPdf.classList.remove('visible');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function sanitizeBaseName(raw) {
+      const cleaned = (raw || 'extracted_images').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+      return cleaned || 'extracted_images';
+    }
+
+    function autoDownloadBlob(blob, filename, pillEl, urlHolderSetter) {
+      const blobUrl = URL.createObjectURL(blob);
+      urlHolderSetter(blobUrl);
+      pillEl.href = blobUrl;
+      pillEl.download = filename;
+      pillEl.classList.add('visible');
+
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) a.parentNode.removeChild(a);
+      }, 250);
     }
 
     dropzone.addEventListener('click', () => fileInput.click());
@@ -272,45 +345,178 @@
       fileInput.value = '';
     });
 
-    function handleFiles(fileList) {
-      const incoming = Array.from(fileList).filter(f => f.type.startsWith('image/'));
-      if (!incoming.length) return;
-
-      const available = MAX_IMAGES - items.length;
-      if (available <= 0) {
-        statusEl.textContent = `Limit reached: maximum ${MAX_IMAGES} images allowed.`;
-        return;
-      }
-
-      const accepted = incoming.slice(0, available);
-      statusEl.textContent = incoming.length > available
-        ? `Added ${accepted.length} images (${incoming.length - available} skipped to stay at ${MAX_IMAGES} max).`
-        : `Loaded ${accepted.length} image(s).`;
-
-      for (const file of accepted) {
-        items.push({
-          id: crypto.randomUUID(),
-          file,
-          url: URL.createObjectURL(file),
-          name: file.name,
-          caption: ''
-        });
-      }
-      render();
+    function mimeFromName(name) {
+      const lower = name.toLowerCase();
+      if (lower.endsWith('.png')) return 'image/png';
+      if (lower.endsWith('.webp')) return 'image/webp';
+      if (lower.endsWith('.gif')) return 'image/gif';
+      return 'image/jpeg';
     }
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    function isImageFile(file) {
+      if (file.type && file.type.startsWith('image/')) return true;
+      return /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+    }
+
+    function loadImgFromSrc(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('Could not decode image'));
+        img.src = src;
+      });
+    }
+
+    async function addImageBytes(bytesOrBlob, displayName, sourceTag) {
+      if (items.length >= MAX_IMAGES) return false;
+      let blob;
+      if (bytesOrBlob instanceof Blob) {
+        blob = bytesOrBlob;
+      } else {
+        blob = new Blob([bytesOrBlob], { type: mimeFromName(displayName) });
+      }
+
+      const tempUrl = URL.createObjectURL(blob);
+      try {
+        const img = await loadImgFromSrc(tempUrl);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 1;
+        canvas.height = img.naturalHeight || 1;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        const pngDataUrl = canvas.toDataURL('image/png');
+        URL.revokeObjectURL(tempUrl);
+
+        items.push({
+          id: crypto.randomUUID(),
+          name: displayName,
+          sourceTag,
+          dataUrl: pngDataUrl,
+          width: canvas.width,
+          height: canvas.height,
+          caption: ''
+        });
+        return true;
+      } catch (err) {
+        URL.revokeObjectURL(tempUrl);
+        return false;
+      }
+    }
+
+    async function extractFromZip(file) {
+      if (!window.JSZip) {
+        statusEl.textContent = 'JSZip library not available.';
+        return;
+      }
+      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+      const entries = Object.values(zip.files).filter(f =>
+        !f.dir && !f.name.startsWith('__MACOSX/') && /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name)
+      );
+      entries.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+      let added = 0;
+      for (const entry of entries) {
+        if (items.length >= MAX_IMAGES) break;
+        statusEl.textContent = `Extracting from ZIP (${file.name}): ${entry.name}...`;
+        const uint8 = await entry.async('uint8array');
+        const baseName = entry.name.split('/').pop() || entry.name;
+        const ok = await addImageBytes(uint8, baseName, 'ZIP');
+        if (ok) added++;
+      }
+      statusEl.textContent = `Extracted ${added} image(s) from ${file.name}.`;
+    }
+
+    async function extractFromPdf(file) {
+      if (!window.pdfjsLib) {
+        statusEl.textContent = 'PDF.js library not available.';
+        return;
+      }
+      const data = new Uint8Array(await file.arrayBuffer());
+      let pdfDoc;
+      try {
+        pdfDoc = await window.pdfjsLib.getDocument({ data }).promise;
+      } catch (workerErr) {
+        // Fallback for strict file:// PC browser environments if worker fails
+        pdfDoc = await window.pdfjsLib.getDocument({ data, disableWorker: true }).promise;
+      }
+
+      const totalPages = pdfDoc.numPages;
+      let added = 0;
+      for (let p = 1; p <= totalPages; p++) {
+        if (items.length >= MAX_IMAGES) break;
+        statusEl.textContent = `Rendering PDF page ${p} of ${totalPages} (${file.name})...`;
+        await new Promise(r => setTimeout(r, 10));
+
+        const page = await pdfDoc.getPage(p);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(viewport.width));
+        canvas.height = Math.max(1, Math.round(viewport.height));
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const pageDataUrl = canvas.toDataURL('image/png');
+        items.push({
+          id: crypto.randomUUID(),
+          name: `${file.name.replace(/\.pdf$/i, '')}_page_${p}.png`,
+          sourceTag: `PDF p.${p}`,
+          dataUrl: pageDataUrl,
+          width: canvas.width,
+          height: canvas.height,
+          caption: ''
+        });
+        added++;
+        canvas.width = 1;
+        canvas.height = 1;
+      }
+      statusEl.textContent = `Extracted ${added} page image(s) from ${file.name}.`;
+    }
+
+    async function handleFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+
+      setBusy(true);
+      try {
+        for (const file of files) {
+          if (items.length >= MAX_IMAGES) {
+            statusEl.textContent = `Reached ${MAX_IMAGES}-image limit.`;
+            break;
+          }
+          const lower = file.name.toLowerCase();
+          if (lower.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
+            await extractFromZip(file);
+          } else if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+            await extractFromPdf(file);
+          } else if (isImageFile(file)) {
+            statusEl.textContent = `Loading image ${file.name}...`;
+            await addImageBytes(file, file.name, 'IMG');
+            statusEl.textContent = `Loaded ${file.name}.`;
+          }
+          render();
+        }
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = `Error reading file: ${err.message}`;
+      } finally {
+        setBusy(false);
+        render();
+      }
+    }
+
+    function setBusy(busy) {
+      extractZipBtn.disabled = busy || items.length === 0;
+      buildPdfBtn.disabled = busy || items.length === 0;
+      clearBtn.disabled = busy || items.length === 0;
+      sortBtn.disabled = busy || items.length < 2;
+      dropzone.style.pointerEvents = busy ? 'none' : 'auto';
     }
 
     function render() {
       counter.textContent = `${items.length} / ${MAX_IMAGES} Images`;
       const hasItems = items.length > 0;
-      buildBtn.disabled = !hasItems;
+      extractZipBtn.disabled = !hasItems;
+      buildPdfBtn.disabled = !hasItems;
       clearBtn.disabled = !hasItems;
       sortBtn.disabled = items.length < 2;
 
@@ -320,15 +526,15 @@
         card.className = 'card';
         card.innerHTML = `
           <div class="card-top">
-            <span class="badge">Page ${index + 1}</span>
-            <span title="${escapeHtml(item.name)}">${escapeHtml(item.name.slice(0, 18))}${item.name.length > 18 ? '…' : ''}</span>
+            <span class="badge">#${index + 1} · ${escapeHtml(item.sourceTag)}</span>
+            <span class="fname" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
           </div>
-          <div class="thumb-wrap"><img src="${item.url}" alt="preview" /></div>
-          <input type="text" placeholder="Optional label (e.g. Conn-Pod)" value="${escapeHtml(item.caption)}" />
+          <div class="thumb-wrap"><img src="${item.dataUrl}" alt="${escapeHtml(item.name)}" /></div>
+          <input type="text" placeholder="Optional label/caption..." value="${escapeHtml(item.caption)}" />
           <div class="card-actions">
             <button type="button" class="btn-secondary" data-act="left" ${index === 0 ? 'disabled' : ''}>◀</button>
             <button type="button" class="btn-secondary" data-act="right" ${index === items.length - 1 ? 'disabled' : ''}>▶</button>
-            <button type="button" class="btn-danger" data-act="del">✕</button>
+            <button type="button" class="btn-danger" data-act="del">Remove</button>
           </div>
         `;
 
@@ -345,7 +551,6 @@
             } else if (act === 'right' && index < items.length - 1) {
               [items[index + 1], items[index]] = [items[index], items[index + 1]];
             } else if (act === 'del') {
-              URL.revokeObjectURL(item.url);
               items.splice(index, 1);
             }
             render();
@@ -360,30 +565,20 @@
       e.preventDefault();
       items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       render();
-      statusEl.textContent = 'Sorted images alphabetically/numerically by filename.';
+      statusEl.textContent = 'Sorted images A→Z.';
     });
 
     clearBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      revokeLastPdfUrl();
-      items.forEach(i => URL.revokeObjectURL(i.url));
+      revokeOutputs();
       items = [];
       render();
       statusEl.textContent = 'Cleared all images.';
     });
 
-    function loadImageElement(url) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => reject(new Error('Failed to decode image'));
-        img.src = url;
-      });
-    }
-
     function fitDimensions(srcW, srcH, maxDim) {
       const largest = Math.max(srcW, srcH);
-      if (largest <= maxDim) return { w: srcW, h: srcH };
+      if (!largest || largest <= maxDim) return { w: Math.max(1, srcW), h: Math.max(1, srcH) };
       const scale = maxDim / largest;
       return {
         w: Math.max(1, Math.round(srcW * scale)),
@@ -391,22 +586,48 @@
       };
     }
 
-    buildBtn.addEventListener('click', async (e) => {
+    // Take images out as a downloadable .ZIP archive
+    extractZipBtn.addEventListener('click', async (e) => {
       e.preventDefault();
-      if (!items.length) return;
-      if (!window.jspdf || !window.jspdf.jsPDF) {
-        statusEl.textContent = 'jsPDF failed to load (check internet connection for CDN).';
-        return;
+      if (!items.length || !window.JSZip) return;
+
+      setBusy(true);
+      revokeOutputs();
+      try {
+        const zip = new window.JSZip();
+        const folder = zip.folder('images');
+        for (let i = 0; i < items.length; i++) {
+          statusEl.textContent = `Packing image ${i + 1} of ${items.length} into ZIP...`;
+          await new Promise(r => setTimeout(r, 10));
+          const base64 = items[i].dataUrl.split(',')[1] || '';
+          const cleanFile = (items[i].name || `image_${i + 1}.png`).replace(/[^a-zA-Z0-9._-]/g, '_');
+          const outName = `${String(i + 1).padStart(2, '0')}_${cleanFile.endsWith('.png') ? cleanFile : cleanFile + '.png'}`;
+          folder.file(outName, base64, { base64: true });
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const fileName = `${sanitizeBaseName(baseNameInput.value)}_images.zip`;
+        autoDownloadBlob(zipBlob, fileName, fallbackZip, (u) => { lastZipUrl = u; });
+        statusEl.textContent = `Auto-downloaded ${fileName} with ${items.length} image(s).`;
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = `ZIP error: ${err.message}`;
+      } finally {
+        setBusy(false);
+        render();
       }
+    });
 
-      buildBtn.disabled = true;
-      clearBtn.disabled = true;
-      sortBtn.disabled = true;
-      revokeLastPdfUrl();
+    // Build and auto-download a .PDF from the images
+    buildPdfBtn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      if (!items.length || !window.jspdf || !window.jspdf.jsPDF) return;
 
+      setBusy(true);
+      revokeOutputs();
       const [qStr, maxDimStr] = qualitySelect.value.split('|');
-      const quality = parseFloat(qStr) || 0.85;
-      const maxDim = parseInt(maxDimStr, 10) || 1920;
+      const quality = parseFloat(qStr) || 0.88;
+      const maxDim = parseInt(maxDimStr, 10) || 2048;
       const { jsPDF } = window.jspdf;
 
       const canvas = document.createElement('canvas');
@@ -415,14 +636,14 @@
 
       try {
         for (let i = 0; i < items.length; i++) {
-          statusEl.textContent = `Processing page ${i + 1} of ${items.length}...`;
-          await new Promise(r => setTimeout(r, 15));
+          statusEl.textContent = `Building PDF page ${i + 1} of ${items.length}...`;
+          await new Promise(r => setTimeout(r, 12));
 
-          const img = await loadImageElement(items[i].url);
-          const { w, h } = fitDimensions(img.naturalWidth, img.naturalHeight, maxDim);
+          const img = await loadImgFromSrc(items[i].dataUrl);
+          const { w, h } = fitDimensions(img.naturalWidth || itemWidthFallback(i), img.naturalHeight || itemHeightFallback(i), maxDim);
           const orientation = w >= h ? 'l' : 'p';
           const captionText = items[i].caption.trim();
-          const captionHeight = captionText ? 48 : 0;
+          const captionHeight = captionText ? 46 : 0;
 
           if (i === 0) {
             doc = new jsPDF({ orientation, unit: 'px', format: [w, h + captionHeight] });
@@ -436,8 +657,8 @@
           ctx.fillRect(0, 0, w, h);
           ctx.drawImage(img, 0, 0, w, h);
 
-          const dataUrl = canvas.toDataURL('image/jpeg', quality);
-          doc.addImage(dataUrl, 'JPEG', 0, 0, w, h, undefined, 'FAST');
+          const jpegData = canvas.toDataURL('image/jpeg', quality);
+          doc.addImage(jpegData, 'JPEG', 0, 0, w, h, undefined, 'FAST');
 
           if (captionHeight > 0) {
             doc.setFillColor(15, 22, 34);
@@ -448,36 +669,23 @@
           }
         }
 
-        const rawName = (pdfNameInput.value || 'pacific_rim_reference').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
-        const fileName = `${rawName || 'pacific_rim_reference'}.pdf`;
-
-        // Create an explicit Blob URL so download works reliably even if auto-save is blocked
-        const blob = doc.output('blob');
-        lastPdfBlobUrl = URL.createObjectURL(blob);
-        manualDownload.href = lastPdfBlobUrl;
-        manualDownload.download = fileName;
-        manualDownload.classList.add('visible');
-
-        const trigger = document.createElement('a');
-        trigger.href = lastPdfBlobUrl;
-        trigger.download = fileName;
-        trigger.rel = 'noopener';
-        document.body.appendChild(trigger);
-        trigger.click();
-        document.body.removeChild(trigger);
-
-        statusEl.textContent = `Done! Built ${items.length}-page PDF (${fileName}).`;
+        const pdfBlob = doc.output('blob');
+        const fileName = `${sanitizeBaseName(baseNameInput.value)}.pdf`;
+        autoDownloadBlob(pdfBlob, fileName, fallbackPdf, (u) => { lastPdfUrl = u; });
+        statusEl.textContent = `Auto-downloaded ${fileName} (${items.length} page(s)).`;
       } catch (err) {
         console.error(err);
-        statusEl.textContent = `Error building PDF: ${err.message}`;
+        statusEl.textContent = `PDF error: ${err.message}`;
       } finally {
         canvas.width = 1;
         canvas.height = 1;
-        buildBtn.disabled = items.length === 0;
-        clearBtn.disabled = items.length === 0;
-        sortBtn.disabled = items.length < 2;
+        setBusy(false);
+        render();
       }
     });
+
+    function itemWidthFallback(i) { return items[i]?.width || 1280; }
+    function itemHeightFallback(i) { return items[i]?.height || 720; }
   </script>
 </body>
 </html>
